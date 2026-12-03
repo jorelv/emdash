@@ -1,7 +1,7 @@
 # Jorel's Blog — Complete Site Context
 # Generated dynamically. All published posts and pages.
 # Total articles: 8
-# Last updated: 2026-12-02T06:19:17.692Z
+# Last updated: 2026-12-03T08:28:09.733Z
 
 ---
 # TITLE: About
