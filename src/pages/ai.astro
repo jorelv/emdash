@@ -1,6 +1,7 @@
 ---
 import { getEmDashCollection, getSiteSettingsWithCacheHint } from "emdash";
 import Base from "../layouts/Base.astro";
+import AskNotes from "../components/AskNotes.astro";
 import {
 	estimateMarkdownTokens,
 	formatPageMarkdown,
@@ -40,12 +41,25 @@ for (const post of postsResult.entries) {
 const tokenEstimate = estimateMarkdownTokens("x".repeat(totalChars));
 
 const publicTools = [
+	{ name: "ask_notes", desc: "Grounded Q&A strictly from published notes" },
 	{ name: "search_site", desc: "Semantic / full-text search" },
 	{ name: "list_posts", desc: "List posts by date, tag, or category" },
 	{ name: "get_post", desc: "Full Markdown for one post" },
 	{ name: "get_page", desc: "Full Markdown for a page (default: about)" },
 	{ name: "get_full_context", desc: "Entire site library in one call" },
 	{ name: "list_tags", desc: "All tags and categories with counts" },
+];
+
+const publicResources = [
+	{ name: "blog://llms-full.txt", desc: "Complete site library as Markdown" },
+	{ name: "blog://llms.txt", desc: "Lightweight index of all pages and posts" },
+	{ name: "blog://posts/{slug}", desc: "Individual published post in Markdown" },
+	{ name: "blog://pages/{slug}", desc: "Individual published page in Markdown" },
+];
+
+const publicPrompts = [
+	{ name: "discuss-post", desc: "Load a post with Jorel's discussion prompt" },
+	{ name: "synthesize-topic", desc: "Explore a topic across retrieved notes" },
 ];
 
 const cursorConfig = JSON.stringify(
@@ -83,6 +97,8 @@ const codexCmd = `codex mcp add jorels-blog --url ${mcpUrl}`;
 
 	<section class="band section">
 		<div class="frame ai-hub" data-llms-url={llmsFullUrl}>
+			<AskNotes />
+
 			<article class="hub-card">
 				<div class="hub-card__head">
 					<div>
@@ -169,12 +185,38 @@ const codexCmd = `codex mcp add jorels-blog --url ${mcpUrl}`;
 				</div>
 
 				<div class="tools-list">
-					<span class="eyebrow">Exposed read-only tools</span>
+					<span class="eyebrow">Exposed read-only tools ({publicTools.length})</span>
 					<ul class="chips" aria-label="Available MCP tools">
 						{
 							publicTools.map((tool) => (
 								<li class="chip tool-chip" title={tool.desc}>
 									<code>{tool.name}</code>
+								</li>
+							))
+						}
+					</ul>
+				</div>
+
+				<div class="tools-list">
+					<span class="eyebrow">Resources ({publicResources.length})</span>
+					<ul class="chips" aria-label="Available MCP resources">
+						{
+							publicResources.map((res) => (
+								<li class="chip tool-chip" title={res.desc}>
+									<code>{res.name}</code>
+								</li>
+							))
+						}
+					</ul>
+				</div>
+
+				<div class="tools-list">
+					<span class="eyebrow">Prompts ({publicPrompts.length})</span>
+					<ul class="chips" aria-label="Available MCP prompts">
+						{
+							publicPrompts.map((prompt) => (
+								<li class="chip tool-chip" title={prompt.desc}>
+									<code>{prompt.name}</code>
 								</li>
 							))
 						}

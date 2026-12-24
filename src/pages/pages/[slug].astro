@@ -33,6 +33,10 @@ if (accept.includes("text/markdown") && !accept.includes("text/html")) {
 }
 
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+Astro.response.headers.append(
+	"Link",
+	`</pages/${slug}.md>; rel="alternate"; type="text/markdown"`,
+);
 const { siteTitle } = resolveBlogSiteIdentity(await getSiteSettings());
 const seo = getSeoMeta(page, {
 	siteTitle,

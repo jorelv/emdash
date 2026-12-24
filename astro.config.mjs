@@ -31,6 +31,7 @@ export default defineConfig({
 		"/rss.xml": { maxAge: 3600, swr: 86400, tags: ["posts"] },
 		"/llms.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
 		"/llms-full.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
+		"/robots.txt": { maxAge: 3600, swr: 86400 },
 	},
 	image: {
 		layout: "constrained",
@@ -49,6 +50,7 @@ export default defineConfig({
 			storage: r2({ binding: "MEDIA" }),
 			toolbar: "client",
 			coEditing: true,
+			admin: { hiddenNavItems: ["comments"] },
 			plugins: [
 				formsPlugin(),
 				aiSearch(),

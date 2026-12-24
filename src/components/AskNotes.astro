@@ -1,0 +1,433 @@
+---
+const starterQuestions = [
+	"Why is hovering over links bad advice?",
+	"How does Jorel secure Entra Tier 0 roles?",
+	"What's wrong with browser password managers?",
+	"What happened with prompt injection in court?",
+];
+---
+
+<article class="hub-card ask-card" id="ask">
+	<div class="hub-card__head">
+		<div>
+			<p class="eyebrow">Grounded Q&amp;A</p>
+			<h2 class="hub-card__title">Ask Jorel&rsquo;s notes</h2>
+		</div>
+		<span class="hub-card__stats">No login &middot; Zero tracking</span>
+	</div>
+	<p class="hub-card__desc">
+		Ask a question directly on this page. Answers are searched and synthesized
+		strictly from published notes with cited links back to the original posts.
+		Answers are cached to keep this site free.
+	</p>
+
+	<form class="ask-form" data-ask-form>
+		<label for="ask-input" class="sr-only">Ask a question about these notes</label>
+		<input
+			id="ask-input"
+			type="text"
+			class="copy-row__input ask-form__input"
+			maxlength="300"
+			required
+			placeholder="Ask a question about these notes..."
+			autocomplete="off"
+		/>
+		<button type="submit" class="btn btn--sm ask-form__submit" data-ask-submit>
+			Ask
+		</button>
+	</form>
+
+	<div class="ask-starters" aria-label="Example questions">
+		{
+			starterQuestions.map((question) => (
+				<button
+					type="button"
+					class="chip ask-starter"
+					data-ask-starter={question}
+				>
+					{question}
+				</button>
+			))
+		}
+	</div>
+
+	<div class="ask-output" data-ask-output aria-live="polite" hidden></div>
+</article>
+
+<script>
+	interface AskSource {
+		title: string;
+		url: string;
+		markdownUrl: string;
+		snippet?: string;
+	}
+
+	interface AskResponse {
+		mode?: "ai" | "fallback";
+		cached?: boolean;
+		answer?: string | null;
+		notice?: string;
+		sources?: AskSource[];
+		error?: string;
+	}
+
+	const form = document.querySelector<HTMLFormElement>("[data-ask-form]");
+	const input = document.getElementById("ask-input") as HTMLInputElement | null;
+	const submitBtn = document.querySelector<HTMLButtonElement>("[data-ask-submit]");
+	const output = document.querySelector<HTMLElement>("[data-ask-output]");
+	const starters = document.querySelectorAll<HTMLButtonElement>("[data-ask-starter]");
+
+	function isSafeRelativeUrl(value: unknown): value is string {
+		return typeof value === "string" && value.startsWith("/") && !value.startsWith("//");
+	}
+
+	function clearOutput() {
+		if (!output) return;
+		while (output.firstChild) {
+			output.removeChild(output.firstChild);
+		}
+	}
+
+	function renderAnswerBody(container: HTMLElement, answer: string) {
+		const blocks = answer.split(/\n{2,}/);
+		for (const rawBlock of blocks) {
+			const block = rawBlock.trim();
+			if (!block) continue;
+
+			const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
+			const isBulletList =
+				lines.length > 0 && lines.every((line) => /^[-*]\s+/.test(line));
+
+			if (isBulletList) {
+				const ul = document.createElement("ul");
+				ul.className = "ask-answer__list";
+				for (const line of lines) {
+					const li = document.createElement("li");
+					li.textContent = line.replace(/^[-*]\s+/, "");
+					ul.appendChild(li);
+				}
+				container.appendChild(ul);
+			} else {
+				const p = document.createElement("p");
+				p.textContent = lines.join(" ");
+				container.appendChild(p);
+			}
+		}
+	}
+
+	function renderSources(container: HTMLElement, sources: AskSource[]) {
+		const validSources = sources.filter((src) => isSafeRelativeUrl(src.url));
+		if (validSources.length === 0) return;
+
+		const wrapper = document.createElement("div");
+		wrapper.className = "ask-sources";
+
+		const heading = document.createElement("p");
+		heading.className = "eyebrow";
+		heading.textContent = "Sources";
+		wrapper.appendChild(heading);
+
+		const list = document.createElement("ul");
+		list.className = "ask-sources__list";
+
+		for (const src of validSources) {
+			const item = document.createElement("li");
+			item.className = "ask-sources__item";
+
+			const row = document.createElement("div");
+			row.className = "ask-sources__row";
+
+			const link = document.createElement("a");
+			link.href = src.url;
+			link.className = "ask-sources__link";
+			link.textContent = src.title || src.url;
+			row.appendChild(link);
+
+			if (isSafeRelativeUrl(src.markdownUrl)) {
+				const mdLink = document.createElement("a");
+				mdLink.href = src.markdownUrl;
+				mdLink.className = "ask-sources__md";
+				mdLink.textContent = ".md";
+				row.appendChild(mdLink);
+			}
+
+			item.appendChild(row);
+
+			if (src.snippet) {
+				const snippet = document.createElement("p");
+				snippet.className = "ask-sources__snippet";
+				snippet.textContent = src.snippet;
+				item.appendChild(snippet);
+			}
+
+			list.appendChild(item);
+		}
+
+		wrapper.appendChild(list);
+		container.appendChild(wrapper);
+	}
+
+	function renderLoading() {
+		if (!output) return;
+		clearOutput();
+		output.hidden = false;
+		const status = document.createElement("p");
+		status.className = "ask-status";
+		status.textContent = "Searching published notes...";
+		output.appendChild(status);
+	}
+
+	function renderError(message: string, fallbackSources: AskSource[] = []) {
+		if (!output) return;
+		clearOutput();
+		output.hidden = false;
+		const notice = document.createElement("p");
+		notice.className = "ask-notice";
+		notice.textContent = message;
+		output.appendChild(notice);
+		if (fallbackSources.length > 0) {
+			renderSources(output, fallbackSources);
+		}
+	}
+
+	function renderResult(data: AskResponse) {
+		if (!output) return;
+		clearOutput();
+		output.hidden = false;
+
+		const meta = document.createElement("p");
+		meta.className = "ask-badge";
+		if (data.mode === "ai" && data.answer) {
+			meta.textContent = data.cached
+				? "Grounded in published notes · Cached"
+				: "Grounded in published notes";
+		} else {
+			meta.textContent = "Direct library matches";
+		}
+		output.appendChild(meta);
+
+		if (data.answer) {
+			const body = document.createElement("div");
+			body.className = "ask-answer";
+			renderAnswerBody(body, data.answer);
+			output.appendChild(body);
+		}
+
+		if (data.notice) {
+			const notice = document.createElement("p");
+			notice.className = "ask-notice";
+			notice.textContent = data.notice;
+			output.appendChild(notice);
+		}
+
+		if (Array.isArray(data.sources) && data.sources.length > 0) {
+			renderSources(output, data.sources);
+		}
+	}
+
+	async function runQuestion(question: string) {
+		const trimmed = question.trim();
+		if (trimmed.length < 2) return;
+
+		if (submitBtn) submitBtn.disabled = true;
+		starters.forEach((btn) => (btn.disabled = true));
+		renderLoading();
+
+		try {
+			const res = await fetch("/api/ask", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ question: trimmed }),
+			});
+
+			const data = (await res.json().catch(() => null)) as AskResponse | null;
+			if (!res.ok) {
+				if (data && (data.notice || Array.isArray(data.sources))) {
+					renderResult(data);
+				} else {
+					renderError(
+						data?.error || "Unable to answer that question right now.",
+					);
+				}
+				return;
+			}
+
+			if (!data) {
+				renderError("Unexpected response from Q&A endpoint.");
+				return;
+			}
+			renderResult(data);
+		} catch {
+			renderError("Network error while querying notes. Please try again.");
+		} finally {
+			if (submitBtn) submitBtn.disabled = false;
+			starters.forEach((btn) => (btn.disabled = false));
+		}
+	}
+
+	form?.addEventListener("submit", (event) => {
+		event.preventDefault();
+		if (!input) return;
+		runQuestion(input.value);
+	});
+
+	starters.forEach((btn) => {
+		btn.addEventListener("click", () => {
+			const q = btn.dataset.askStarter ?? "";
+			if (input) input.value = q;
+			runQuestion(q);
+		});
+	});
+</script>
+
+<style>
+	.ask-form {
+		display: flex;
+		gap: var(--spacing-2);
+	}
+
+	.ask-form__input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.ask-form__submit:disabled,
+	.ask-starter:disabled {
+		opacity: 0.6;
+		cursor: wait;
+	}
+
+	.ask-starters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-2);
+	}
+
+	.ask-starter {
+		appearance: none;
+		border: 1px solid var(--color-border);
+		background: var(--color-bg);
+		color: var(--color-text-secondary);
+		font: inherit;
+		font-size: var(--font-size-xs);
+		cursor: pointer;
+		transition:
+			color var(--transition-fast),
+			border-color var(--transition-fast);
+	}
+
+	.ask-starter:hover:not(:disabled) {
+		color: var(--color-text);
+		border-color: var(--color-border-strong);
+	}
+
+	.ask-output {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-4);
+		margin-block-start: var(--spacing-2);
+		padding: var(--spacing-5);
+		border-radius: var(--radius-md, var(--radius-sm));
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+	}
+
+	.ask-output[hidden] {
+		display: none;
+	}
+
+	.ask-badge {
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+	}
+
+	.ask-status {
+		font-size: var(--font-size-sm);
+		color: var(--color-muted);
+	}
+
+	.ask-notice {
+		font-size: var(--font-size-sm);
+		color: var(--color-text-secondary);
+		line-height: var(--leading-normal);
+	}
+
+	.ask-answer {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-3);
+		font-size: var(--font-size-sm);
+		line-height: var(--leading-relaxed);
+		color: var(--color-text);
+		max-width: 72ch;
+	}
+
+	.ask-answer :global(.ask-answer__list) {
+		margin: 0;
+		padding-inline-start: var(--spacing-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-2);
+	}
+
+	.ask-sources {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-2);
+		padding-block-start: var(--spacing-3);
+		border-block-start: 1px solid var(--color-border-subtle);
+	}
+
+	.ask-sources :global(.ask-sources__list) {
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-3);
+	}
+
+	.ask-sources :global(.ask-sources__row) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--spacing-2);
+	}
+
+	.ask-sources :global(.ask-sources__link) {
+		font-size: var(--font-size-sm);
+		font-weight: 500;
+		color: var(--color-brand);
+		text-decoration: none;
+	}
+
+	.ask-sources :global(.ask-sources__link:hover) {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.ask-sources :global(.ask-sources__md) {
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+		text-decoration: none;
+	}
+
+	.ask-sources :global(.ask-sources__md:hover) {
+		color: var(--color-text);
+		text-decoration: underline;
+	}
+
+	.ask-sources :global(.ask-sources__snippet) {
+		margin-block-start: 2px;
+		font-size: var(--font-size-xs);
+		line-height: var(--leading-normal);
+		color: var(--color-text-secondary);
+		max-width: 72ch;
+	}
+
+	@media (max-width: 600px) {
+		.ask-form {
+			flex-direction: column;
+		}
+	}
+</style>

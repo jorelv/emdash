@@ -29,6 +29,8 @@ export const GET: APIRoute = async ({ cache, url }) => {
 		"## Full Context",
 		"",
 		`- [All Posts and Pages (llms-full.txt)](${origin}/llms-full.txt): Complete plain-text Markdown export of all published content.`,
+		`- [Use with AI & Grounded Q&A](${origin}/ai): Ask questions across all notes or connect your AI client.`,
+		`- [Public Read-Only MCP Server](${origin}/mcp): Stateless Streamable HTTP MCP endpoint exposing tools, resources, and prompts (no auth required).`,
 		`- [RSS Feed](${origin}/rss.xml): Latest published posts in RSS 2.0 format.`,
 	];
 
