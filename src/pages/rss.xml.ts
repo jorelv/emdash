@@ -1,16 +1,25 @@
 import type { APIRoute } from "astro";
-import { getEmDashCollection, getSiteSettings } from "emdash";
+import { getEmDashCollection, getSiteSettingsWithCacheHint } from "emdash";
 
 import { resolveBlogSiteIdentity } from "../utils/site-identity";
 
-export const GET: APIRoute = async ({ site, url }) => {
+export const GET: APIRoute = async ({ site, url, cache }) => {
 	const siteUrl = site?.toString() || url.origin;
-	const { siteTitle, siteTagline } = resolveBlogSiteIdentity(await getSiteSettings());
+	const [settingsResult, postsResult] = await Promise.all([
+		getSiteSettingsWithCacheHint(),
+		getEmDashCollection("posts", {
+			orderBy: { published_at: "desc" },
+			limit: 20,
+		}),
+	]);
 
-	const { entries: posts } = await getEmDashCollection("posts", {
-		orderBy: { published_at: "desc" },
-		limit: 20,
-	});
+	if (cache?.enabled) {
+		cache.set(settingsResult.cacheHint);
+		cache.set(postsResult.cacheHint);
+	}
+
+	const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settingsResult.data);
+	const posts = postsResult.entries;
 
 	const items = posts
 		.map((post) => {

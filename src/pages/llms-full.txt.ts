@@ -1,85 +1,69 @@
-import { getEmDashCollection } from "emdash";
-import { portableTextToMarkdown } from "emdash/client";
 import type { APIRoute } from "astro";
+import { getEmDashCollection, getSiteSettingsWithCacheHint } from "emdash";
+import { resolveBlogSiteIdentity } from "../utils/site-identity";
+import {
+	estimateMarkdownTokens,
+	formatPageMarkdown,
+	formatPostMarkdown,
+} from "../utils/markdown";
 
 export const prerender = false;
 
-export const GET: APIRoute = async () => {
-  try {
-    const { entries: posts } = await getEmDashCollection("posts", {
-      orderBy: { published_at: "desc" },
-    });
+export const GET: APIRoute = async ({ cache, url }) => {
+	try {
+		const [settingsResult, postsResult, pagesResult] = await Promise.all([
+			getSiteSettingsWithCacheHint(),
+			getEmDashCollection("posts", { orderBy: { published_at: "desc" } }),
+			getEmDashCollection("pages"),
+		]);
 
-    const { entries: pages } = await getEmDashCollection("pages");
-    const aboutPage = pages.find((p) => p.data.slug === "about");
+		if (cache?.enabled) {
+			cache.set(settingsResult.cacheHint);
+			cache.set(postsResult.cacheHint);
+			cache.set(pagesResult.cacheHint);
+		}
 
-    let output = "";
+		const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settingsResult.data);
+		const origin = url.origin;
 
-    // Header
-    output += "# Jorel's Blog — Complete Site Context\n";
-    output += "# Generated dynamically. All published posts and pages.\n";
-    output += `# Total articles: ${posts.length}\n`;
-    output += `# Last updated: ${new Date().toISOString()}\n`;
+		const sections: string[] = [
+			`# ${siteTitle} — Complete Site Context`,
+			"",
+			`> ${siteTagline}`,
+			"",
+			`Total posts: ${postsResult.entries.length}`,
+			`Total pages: ${pagesResult.entries.length}`,
+			`Index: ${origin}/llms.txt`,
+		];
 
-    // About section
-    if (aboutPage) {
-      output += "\n---\n";
-      output += "# TITLE: About\n";
-      output += "## Type: Page\n\n";
-      output += cleanMarkdown(portableTextToMarkdown(aboutPage.data.content));
-    }
+		for (const page of pagesResult.entries) {
+			sections.push("", "---", "", formatPageMarkdown(page, { origin }).trimEnd());
+		}
 
-    // All posts
-    for (const post of posts) {
-      const dateStr = post.data.publishedAt
-        ? post.data.publishedAt.toISOString().split("T")[0]
-        : "unpublished";
+		for (const post of postsResult.entries) {
+			const tags = (post.data.terms?.tag ?? []).map((t) => ({ label: t.label }));
+			sections.push(
+				"",
+				"---",
+				"",
+				formatPostMarkdown(post, { origin, tags }).trimEnd(),
+			);
+		}
 
-      output += "\n---\n";
-      output += `# TITLE: ${post.data.title}\n`;
-      output += `## Date: ${dateStr}\n`;
-      if (post.data.excerpt) {
-        output += `## Excerpt: ${post.data.excerpt}\n`;
-      }
-      output += "\n";
-      output += cleanMarkdown(portableTextToMarkdown(post.data.content));
-      output += "\n";
-    }
+		sections.push("", "---", "# END OF DOCUMENT", "");
+		const output = sections.join("\n");
 
-    output += "\n---\n# END OF DOCUMENT\n";
-
-    return new Response(output, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "public, max-age=300, s-maxage=300",
-        "Access-Control-Allow-Origin": "*",
-        "X-Robots-Tag": "noindex",
-      },
-    });
-  } catch (error) {
-    console.error("[llms-full.txt Error]", error);
-    return new Response("Internal Server Error", { status: 500 });
-  }
+		return new Response(output, {
+			status: 200,
+			headers: {
+				"Content-Type": "text/plain; charset=utf-8",
+				"X-Content-Type-Options": "nosniff",
+				"x-markdown-tokens": String(estimateMarkdownTokens(output)),
+				"X-Robots-Tag": "noindex",
+			},
+		});
+	} catch (error) {
+		console.error("[llms-full.txt Error]", error);
+		return new Response("Internal Server Error", { status: 500 });
+	}
 };
-
-/**
- * Strip token-wasting artifacts from markdown output.
- * - Collapse 3+ newlines into 2
- * - Remove trailing whitespace per line
- * - Strip zero-width and non-breaking spaces
- * - Keep raw quotes (no HTML entity expansion)
- */
-function cleanMarkdown(md: string): string {
-  return md
-    .replace(/\u200B/g, "")           // zero-width spaces
-    .replace(/\u00A0/g, " ")          // non-breaking spaces -> regular
-    .replace(/&amp;/g, "&")           // unescape HTML entities
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+$/gm, "")         // trailing whitespace per line
-    .replace(/\n{3,}/g, "\n\n")       // collapse excessive newlines
-    .trim();
-}

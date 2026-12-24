@@ -1,44 +1,68 @@
-import path from "path";
-import { fileURLToPath } from "url";
 import cloudflare from "@astrojs/cloudflare";
+import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 import react from "@astrojs/react";
 import { d1, r2 } from "@emdash-cms/cloudflare";
+// To enable Cloudflare Email Sending once a custom domain is onboarded on this
+// Cloudflare account (Cloudflare dashboard → Email Service), uncomment this
+// import and add `cloudflareEmail(...)` to `plugins` below:
+// import { cloudflareEmail } from "@emdash-cms/cloudflare/plugins";
+import { aiSearch } from "@emdash-cms/plugin-ai-search";
 import { formsPlugin } from "@emdash-cms/plugin-forms";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const mailgunPath = path.resolve(__dirname, "./src/plugins/mailgun.js").replace(/\\/g, "/");
-
-const mailgunPlugin = (options = {}) => ({
-	id: "emdash-mailgun",
-	version: "1.0.0",
-	entrypoint: mailgunPath,
-	capabilities: ["network:request"],
-	allowedHosts: ["api.mailgun.net"],
-	options
-});
+import { Features } from "lightningcss";
 
 export default defineConfig({
 	output: "server",
 	adapter: cloudflare(),
+	cache: {
+		provider: cacheCloudflare(),
+	},
+	routeRules: {
+		"/": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
+		"/posts": { maxAge: 300, swr: 86400, tags: ["posts"] },
+		"/posts/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
+		"/posts/[slug].md": { maxAge: 300, swr: 86400, tags: ["posts"] },
+		"/pages/[slug]": { maxAge: 300, swr: 86400, tags: ["pages"] },
+		"/pages/[slug].md": { maxAge: 300, swr: 86400, tags: ["pages"] },
+		"/category/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
+		"/tag/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
+		"/rss.xml": { maxAge: 3600, swr: 86400, tags: ["posts"] },
+		"/llms.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
+		"/llms-full.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
+	},
 	image: {
 		layout: "constrained",
 		responsiveStyles: true,
 	},
+	vite: {
+		css: {
+			// Keep light-dark() native so the footer theme switcher works in production.
+			lightningcss: { exclude: Features.LightDark },
+		},
+	},
 	integrations: [
 		react(),
 		emdash({
-			database: d1({ binding: "DB", session: "auto" }),
+			database: d1({ binding: "DB", session: "auto", coalesce: true }),
 			storage: r2({ binding: "MEDIA" }),
-			plugins: [formsPlugin(), mailgunPlugin()],
+			toolbar: "client",
+			coEditing: true,
+			plugins: [
+				formsPlugin(),
+				aiSearch(),
+				// cloudflareEmail({
+				// 	from: { email: "cms@yourdomain.com", name: "Jorel's Blog" },
+				// 	replyTo: "you@yourdomain.com",
+				// }),
+			],
 		}),
 	],
 	fonts: [
 		{
 			provider: fontProviders.google(),
 			name: "Inter",
-			cssVariable: "--font-sans",
+			cssVariable: "--font-body",
 			weights: [400, 500, 600, 700],
 			fallbacks: ["sans-serif"],
 		},
