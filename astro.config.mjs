@@ -20,6 +20,7 @@ export default defineConfig({
 	},
 	routeRules: {
 		"/": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
+		"/ai": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
 		"/posts": { maxAge: 300, swr: 86400, tags: ["posts"] },
 		"/posts/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
 		"/posts/[slug].md": { maxAge: 300, swr: 86400, tags: ["posts"] },

@@ -1,0 +1,682 @@
+---
+import { getEmDashCollection, getSiteSettingsWithCacheHint } from "emdash";
+import Base from "../layouts/Base.astro";
+import {
+	estimateMarkdownTokens,
+	formatPageMarkdown,
+	formatPostMarkdown,
+} from "../utils/markdown";
+import { resolveBlogSiteIdentity } from "../utils/site-identity";
+
+const [settingsResult, postsResult, pagesResult] = await Promise.all([
+	getSiteSettingsWithCacheHint(),
+	getEmDashCollection("posts", { orderBy: { published_at: "desc" } }),
+	getEmDashCollection("pages"),
+]);
+
+if (Astro.cache?.enabled) {
+	Astro.cache.set(settingsResult.cacheHint);
+	Astro.cache.set(postsResult.cacheHint);
+	Astro.cache.set(pagesResult.cacheHint);
+}
+
+const { siteTitle } = resolveBlogSiteIdentity(settingsResult.data);
+const origin = Astro.url.origin;
+const mcpUrl = `${origin}/mcp`;
+const llmsFullUrl = `${origin}/llms-full.txt`;
+const llmsIndexUrl = `${origin}/llms.txt`;
+
+const postCount = postsResult.entries.length;
+const pageCount = pagesResult.entries.length;
+
+let totalChars = 0;
+for (const page of pagesResult.entries) {
+	totalChars += formatPageMarkdown(page, { origin }).length;
+}
+for (const post of postsResult.entries) {
+	const tags = (post.data.terms?.tag ?? []).map((t) => ({ label: t.label }));
+	totalChars += formatPostMarkdown(post, { origin, tags }).length;
+}
+const tokenEstimate = estimateMarkdownTokens("x".repeat(totalChars));
+
+const publicTools = [
+	{ name: "search_site", desc: "Semantic / full-text search" },
+	{ name: "list_posts", desc: "List posts by date, tag, or category" },
+	{ name: "get_post", desc: "Full Markdown for one post" },
+	{ name: "get_page", desc: "Full Markdown for a page (default: about)" },
+	{ name: "get_full_context", desc: "Entire site library in one call" },
+	{ name: "list_tags", desc: "All tags and categories with counts" },
+];
+
+const cursorConfig = JSON.stringify(
+	{
+		mcpServers: {
+			"jorels-blog": {
+				type: "http",
+				url: mcpUrl,
+			},
+		},
+	},
+	null,
+	2,
+);
+
+const claudeCodeCmd = `claude mcp add --transport http jorels-blog ${mcpUrl}`;
+const codexCmd = `codex mcp add jorels-blog --url ${mcpUrl}`;
+---
+
+<Base
+	title={`Use with AI — ${siteTitle}`}
+	description="Connect Claude, ChatGPT, Cursor, or any LLM directly to this site via public read-only MCP, llms-full.txt, or raw Markdown."
+>
+	<header class="band intro">
+		<div class="frame ai-hub-intro">
+			<p class="eyebrow">Open Access</p>
+			<h1 class="intro__title">Use this site with AI</h1>
+			<p class="intro__lead">
+				Every note here is open for reading by humans and machines alike — no
+				logins, no API keys, no trackers. Grab the entire library in one file or
+				plug the public read-only MCP server straight into your AI client.
+			</p>
+		</div>
+	</header>
+
+	<section class="band section">
+		<div class="frame ai-hub" data-llms-url={llmsFullUrl}>
+			<article class="hub-card">
+				<div class="hub-card__head">
+					<div>
+						<p class="eyebrow">Single Payload</p>
+						<h2 class="hub-card__title">Entire site in one Markdown file</h2>
+					</div>
+					<span class="hub-card__stats">
+						{postCount} {postCount === 1 ? "post" : "posts"} · {pageCount}{" "}
+						{pageCount === 1 ? "page" : "pages"} · ~{tokenEstimate.toLocaleString()} tokens
+					</span>
+				</div>
+				<p class="hub-card__desc">
+					Every published page and post concatenated into a single token-optimized
+					plain-text Markdown document. Point an LLM at the URL or copy the whole
+					thing into a chat window.
+				</p>
+				<div class="copy-row">
+					<input
+						type="text"
+						readonly
+						value={llmsFullUrl}
+						aria-label="Full context URL"
+						class="copy-row__input"
+						id="llms-full-input"
+					/>
+					<button
+						type="button"
+						class="btn btn--sm"
+						data-copy-target="llms-full-input"
+						data-copy-label="Full context URL copied."
+					>
+						Copy URL
+					</button>
+				</div>
+				<div class="hub-card__actions">
+					<button
+						type="button"
+						class="btn btn--ghost btn--sm"
+						data-fetch-action="copy"
+					>
+						Copy entire site Markdown
+					</button>
+					<button
+						type="button"
+						class="btn btn--ghost btn--sm"
+						data-fetch-action="download"
+					>
+						Download llms-full.txt
+					</button>
+					<a class="btn btn--ghost btn--sm" href="/llms-full.txt">View raw</a>
+				</div>
+			</article>
+
+			<article class="hub-card">
+				<div class="hub-card__head">
+					<div>
+						<p class="eyebrow">Streamable HTTP</p>
+						<h2 class="hub-card__title">Public read-only MCP server</h2>
+					</div>
+					<span class="hub-card__stats">No auth · Stateless</span>
+				</div>
+				<p class="hub-card__desc">
+					Connect any MCP-compatible client directly to this endpoint to search
+					and read published content on demand. Strictly read-only — write and
+					admin tools are never exposed here.
+				</p>
+				<div class="copy-row">
+					<input
+						type="text"
+						readonly
+						value={mcpUrl}
+						aria-label="Public MCP endpoint URL"
+						class="copy-row__input"
+						id="mcp-url-input"
+					/>
+					<button
+						type="button"
+						class="btn btn--sm"
+						data-copy-target="mcp-url-input"
+						data-copy-label="MCP endpoint URL copied."
+					>
+						Copy URL
+					</button>
+				</div>
+
+				<div class="tools-list">
+					<span class="eyebrow">Exposed read-only tools</span>
+					<ul class="chips" aria-label="Available MCP tools">
+						{
+							publicTools.map((tool) => (
+								<li class="chip tool-chip" title={tool.desc}>
+									<code>{tool.name}</code>
+								</li>
+							))
+						}
+					</ul>
+				</div>
+
+				<div class="client-tabs" role="tablist" aria-label="MCP client setup">
+					<button
+						type="button"
+						class="client-tab active"
+						role="tab"
+						aria-selected="true"
+						aria-controls="panel-claude"
+						data-tab="claude"
+					>
+						Claude
+					</button>
+					<button
+						type="button"
+						class="client-tab"
+						role="tab"
+						aria-selected="false"
+						aria-controls="panel-chatgpt"
+						data-tab="chatgpt"
+					>
+						ChatGPT
+					</button>
+					<button
+						type="button"
+						class="client-tab"
+						role="tab"
+						aria-selected="false"
+						aria-controls="panel-cursor"
+						data-tab="cursor"
+					>
+						Cursor / VS Code
+					</button>
+					<button
+						type="button"
+						class="client-tab"
+						role="tab"
+						aria-selected="false"
+						aria-controls="panel-codex"
+						data-tab="codex"
+					>
+						Codex / Windsurf
+					</button>
+				</div>
+
+				<div class="tab-panel" id="panel-claude" role="tabpanel">
+					<p>
+						In <strong>Claude.ai</strong> or <strong>Claude Desktop</strong>, add a
+						remote custom connector using the URL <code>{mcpUrl}</code> (no OAuth or
+						API key needed).
+					</p>
+					<p>For <strong>Claude Code</strong>, run:</p>
+					<pre class="code-block"><code>{claudeCodeCmd}</code></pre>
+				</div>
+
+				<div class="tab-panel" id="panel-chatgpt" role="tabpanel" hidden>
+					<p>
+						Open <strong>ChatGPT Developer Mode</strong> (or Apps &amp; Connectors)
+						and add a new remote MCP server pointing to:
+					</p>
+					<pre class="code-block"><code>{mcpUrl}</code></pre>
+					<p>Leave authentication blank — this endpoint is public and read-only.</p>
+				</div>
+
+				<div class="tab-panel" id="panel-cursor" role="tabpanel" hidden>
+					<p>
+						Add this to <code>.cursor/mcp.json</code> (Cursor) or{" "}
+						<code>.vscode/mcp.json</code> (VS Code):
+					</p>
+					<pre class="code-block"><code>{cursorConfig}</code></pre>
+				</div>
+
+				<div class="tab-panel" id="panel-codex" role="tabpanel" hidden>
+					<p>For <strong>Codex CLI</strong>, run:</p>
+					<pre class="code-block"><code>{codexCmd}</code></pre>
+					<p>
+						For <strong>Windsurf</strong> or any other Streamable HTTP client,
+						configure server type <code>http</code> with URL <code>{mcpUrl}</code>.
+					</p>
+				</div>
+			</article>
+
+			<section class="interfaces" aria-labelledby="interfaces-title">
+				<h2 id="interfaces-title" class="section-head__title">
+					Other open interfaces
+				</h2>
+				<div class="interfaces-grid">
+					<div class="iface-card">
+						<p class="eyebrow">Index</p>
+						<h3 class="iface-card__title">
+							<a href="/llms.txt">llms.txt</a>
+						</h3>
+						<p class="iface-card__desc">
+							Lightweight Markdown index linking to every page, post{" "}
+							<code>.md</code> file, and RSS feed.
+						</p>
+						<code class="iface-card__code">{llmsIndexUrl}</code>
+					</div>
+					<div class="iface-card">
+						<p class="eyebrow">Content Negotiation</p>
+						<h3 class="iface-card__title">Per-post Markdown</h3>
+						<p class="iface-card__desc">
+							Append <code>.md</code> to any post or page URL, or send{" "}
+							<code>Accept: text/markdown</code>.
+						</p>
+						<code class="iface-card__code">
+							curl -H "Accept: text/markdown" {origin}/posts/&lt;slug&gt;
+						</code>
+					</div>
+					<div class="iface-card">
+						<p class="eyebrow">Browser Agents</p>
+						<h3 class="iface-card__title">WebMCP</h3>
+						<p class="iface-card__desc">
+							Every page automatically registers a read-only{" "}
+							<code>search_site</code> tool for WebMCP-compatible browser agents.
+						</p>
+						<code class="iface-card__code">tool: search_site</code>
+					</div>
+					<div class="iface-card">
+						<p class="eyebrow">Syndication</p>
+						<h3 class="iface-card__title">
+							<a href="/rss.xml">RSS 2.0</a>
+						</h3>
+						<p class="iface-card__desc">
+							Standard chronological feed of the latest published notes with zero
+							tracking pixels.
+						</p>
+						<code class="iface-card__code">{origin}/rss.xml</code>
+					</div>
+				</div>
+			</section>
+
+			<p
+				class="hub-toast"
+				id="hub-toast"
+				role="status"
+				aria-live="polite"
+			></p>
+		</div>
+	</section>
+
+	<script>
+		const hub = document.querySelector<HTMLElement>(".ai-hub");
+		const toast = document.getElementById("hub-toast");
+		const llmsUrl = hub?.dataset.llmsUrl;
+		let cachedContext: string | null = null;
+		let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+		function showToast(msg: string) {
+			if (!toast) return;
+			toast.textContent = msg;
+			toast.classList.add("show");
+			if (toastTimer) clearTimeout(toastTimer);
+			toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+		}
+
+		async function loadFullContext(): Promise<string> {
+			if (cachedContext !== null) return cachedContext;
+			if (!llmsUrl) throw new Error("Missing llms-full URL");
+			const res = await fetch(llmsUrl);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			cachedContext = await res.text();
+			return cachedContext;
+		}
+
+		document
+			.querySelectorAll<HTMLButtonElement>("[data-copy-target]")
+			.forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					const targetId = btn.dataset.copyTarget;
+					const input = targetId
+						? document.getElementById(targetId)
+						: null;
+					if (!(input instanceof HTMLInputElement)) return;
+					try {
+						await navigator.clipboard.writeText(input.value);
+						showToast(btn.dataset.copyLabel || "Copied to clipboard.");
+					} catch {
+						input.select();
+						showToast("Unable to copy automatically — text selected.");
+					}
+				});
+			});
+
+		document
+			.querySelectorAll<HTMLButtonElement>("[data-fetch-action]")
+			.forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					const action = btn.dataset.fetchAction;
+					try {
+						const text = await loadFullContext();
+						if (action === "copy") {
+							await navigator.clipboard.writeText(text);
+							showToast("Entire site Markdown copied to clipboard.");
+							return;
+						}
+						if (action === "download") {
+							const blob = new Blob([text], {
+								type: "text/plain;charset=utf-8",
+							});
+							const url = URL.createObjectURL(blob);
+							const link = document.createElement("a");
+							link.href = url;
+							link.download = "llms-full.txt";
+							document.body.appendChild(link);
+							link.click();
+							document.body.removeChild(link);
+							URL.revokeObjectURL(url);
+						}
+					} catch {
+						showToast("Unable to fetch llms-full.txt right now.");
+					}
+				});
+			});
+
+		const tabs = document.querySelectorAll<HTMLButtonElement>("[data-tab]");
+		tabs.forEach((tab) => {
+			tab.addEventListener("click", () => {
+				const selected = tab.dataset.tab;
+				tabs.forEach((other) => {
+					const isActive = other === tab;
+					other.classList.toggle("active", isActive);
+					other.setAttribute("aria-selected", String(isActive));
+				});
+				document.querySelectorAll<HTMLElement>(".tab-panel").forEach((panel) => {
+					panel.hidden = panel.id !== `panel-${selected}`;
+				});
+			});
+		});
+	</script>
+</Base>
+
+<style>
+	.ai-hub-intro {
+		max-width: 46rem;
+	}
+
+	.ai-hub {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-8);
+	}
+
+	.hub-card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-4);
+		padding: clamp(1.25rem, 1rem + 1.5vw, 2rem);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		box-shadow:
+			inset 0 0 0 1px var(--color-ring),
+			var(--shadow-sm);
+	}
+
+	.hub-card__head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: var(--spacing-3);
+	}
+
+	.hub-card__title {
+		margin-block-start: var(--spacing-1);
+		font-size: var(--font-size-2xl);
+		line-height: var(--leading-snug);
+	}
+
+	.hub-card__stats {
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-muted);
+		padding: var(--spacing-1) var(--spacing-3);
+		border-radius: var(--radius-full);
+		background: var(--color-fill);
+	}
+
+	.hub-card__desc {
+		color: var(--color-text-secondary);
+		max-width: 65ch;
+		line-height: var(--leading-relaxed);
+	}
+
+	.copy-row {
+		display: flex;
+		gap: var(--spacing-2);
+	}
+
+	.copy-row__input {
+		flex: 1;
+		min-width: 0;
+		padding: var(--spacing-2) var(--spacing-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-text);
+		font-family: var(--font-mono);
+		font-size: var(--font-size-sm);
+	}
+
+	.copy-row__input:focus {
+		outline: 2px solid transparent;
+		border-color: var(--color-muted);
+		box-shadow: 0 0 0 3px var(--color-brand-ring);
+	}
+
+	.hub-card__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-2);
+	}
+
+	.tools-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-2);
+		padding-block-start: var(--spacing-2);
+	}
+
+	.tool-chip code {
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+	}
+
+	.client-tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--spacing-1);
+		margin-block-start: var(--spacing-2);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.client-tab {
+		appearance: none;
+		border: none;
+		border-bottom: 2px solid transparent;
+		background: transparent;
+		padding: var(--spacing-2) var(--spacing-3);
+		font: inherit;
+		font-size: var(--font-size-sm);
+		font-weight: 500;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		transition:
+			color var(--transition-fast),
+			border-color var(--transition-fast);
+	}
+
+	.client-tab:hover {
+		color: var(--color-text);
+	}
+
+	.client-tab.active {
+		color: var(--color-text);
+		border-bottom-color: var(--color-brand);
+	}
+
+	.tab-panel {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-3);
+		padding-block-start: var(--spacing-2);
+		color: var(--color-text-secondary);
+		font-size: var(--font-size-sm);
+		line-height: var(--leading-relaxed);
+	}
+
+	.tab-panel[hidden] {
+		display: none;
+	}
+
+	.tab-panel code {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		padding: 0.1em 0.35em;
+		border-radius: var(--radius-sm);
+		background: var(--color-fill);
+		color: var(--color-text);
+	}
+
+	.code-block {
+		margin: 0;
+		padding: var(--spacing-4);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		overflow-x: auto;
+	}
+
+	.code-block code {
+		padding: 0;
+		background: none;
+		color: var(--color-text);
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		line-height: 1.6;
+	}
+
+	.interfaces {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-5);
+		margin-block-start: var(--spacing-4);
+	}
+
+	.interfaces-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: var(--spacing-4);
+	}
+
+	.iface-card {
+		display: flex;
+		flex-direction: column;
+		gap: var(--spacing-2);
+		padding: var(--spacing-5);
+		border-radius: var(--radius-lg);
+		background: var(--color-surface);
+		box-shadow:
+			inset 0 0 0 1px var(--color-ring),
+			var(--shadow-sm);
+	}
+
+	.iface-card__title {
+		font-size: var(--font-size-lg);
+		line-height: var(--leading-snug);
+	}
+
+	.iface-card__title a {
+		color: var(--color-text);
+		text-decoration: none;
+	}
+
+	.iface-card__title a:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.iface-card__desc {
+		color: var(--color-text-secondary);
+		font-size: var(--font-size-sm);
+		line-height: var(--leading-normal);
+	}
+
+	.iface-card__desc code {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		padding: 0.1em 0.3em;
+		border-radius: var(--radius-sm);
+		background: var(--color-fill);
+	}
+
+	.iface-card__code {
+		margin-block-start: auto;
+		padding: var(--spacing-2) var(--spacing-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border-subtle);
+		font-family: var(--font-mono);
+		font-size: var(--font-size-xs);
+		color: var(--color-text-secondary);
+		overflow-x: auto;
+		white-space: nowrap;
+	}
+
+	.hub-toast {
+		position: fixed;
+		inset-block-end: var(--spacing-6);
+		inset-inline-start: 50%;
+		translate: -50% 8px;
+		margin: 0;
+		padding: var(--spacing-2) var(--spacing-4);
+		border-radius: var(--radius-full);
+		background: var(--color-brand);
+		color: var(--color-on-brand);
+		font-size: var(--font-size-sm);
+		box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.16));
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+		z-index: 200;
+		transition:
+			opacity var(--transition-fast),
+			translate var(--transition-fast),
+			visibility var(--transition-fast);
+	}
+
+	.hub-toast.show {
+		opacity: 1;
+		visibility: visible;
+		translate: -50% 0;
+	}
+
+	@media (max-width: 600px) {
+		.copy-row {
+			flex-direction: column;
+		}
+	}
+</style>
