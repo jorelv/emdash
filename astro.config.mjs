@@ -29,9 +29,11 @@ export default defineConfig({
 		"/category/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
 		"/tag/[slug]": { maxAge: 300, swr: 86400, tags: ["posts"] },
 		"/rss.xml": { maxAge: 3600, swr: 86400, tags: ["posts"] },
+		"/feed.json": { maxAge: 3600, swr: 86400, tags: ["posts"] },
 		"/llms.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
 		"/llms-full.txt": { maxAge: 300, swr: 86400, tags: ["posts", "pages"] },
 		"/robots.txt": { maxAge: 3600, swr: 86400 },
+		"/.well-known/security.txt": { maxAge: 86400, swr: 86400 },
 	},
 	image: {
 		layout: "constrained",

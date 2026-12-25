@@ -334,21 +334,22 @@ const codexCmd = `codex mcp add jorels-blog --url ${mcpUrl}`;
 						<p class="eyebrow">Browser Agents</p>
 						<h3 class="iface-card__title">WebMCP</h3>
 						<p class="iface-card__desc">
-							Every page automatically registers a read-only{" "}
-							<code>search_site</code> tool for WebMCP-compatible browser agents.
+							Every page registers read-only <code>search_site</code>,{" "}
+							<code>ask_notes</code>, and <code>get_full_context</code> tools for
+							WebMCP-compatible browser agents.
 						</p>
-						<code class="iface-card__code">tool: search_site</code>
+						<code class="iface-card__code">search_site · ask_notes · get_full_context</code>
 					</div>
 					<div class="iface-card">
 						<p class="eyebrow">Syndication</p>
 						<h3 class="iface-card__title">
-							<a href="/rss.xml">RSS 2.0</a>
+							<a href="/rss.xml">RSS 2.0</a> &amp; <a href="/feed.json">JSON Feed</a>
 						</h3>
 						<p class="iface-card__desc">
-							Standard chronological feed of the latest published notes with zero
+							Full-text chronological feeds with categories, tags, and zero
 							tracking pixels.
 						</p>
-						<code class="iface-card__code">{origin}/rss.xml</code>
+						<code class="iface-card__code">{origin}/feed.json</code>
 					</div>
 				</div>
 			</section>

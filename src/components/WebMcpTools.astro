@@ -1,0 +1,121 @@
+---
+/**
+ * Registers additional read-only WebMCP tools (`ask_notes`, `get_full_context`)
+ * alongside EmDash's built-in `search_site` tool in browsers supporting
+ * `document.modelContext`.
+ */
+---
+
+<jorel-webmcp-tools hidden></jorel-webmcp-tools>
+
+<script>
+	interface WebMcpTool {
+		name: string;
+		description: string;
+		inputSchema: Record<string, unknown>;
+		annotations: { readOnlyHint: boolean; untrustedContentHint: boolean };
+		execute: (input: Record<string, unknown>) => Promise<unknown>;
+	}
+
+	interface ModelContextLike {
+		registerTool: (tool: WebMcpTool, options?: { signal?: AbortSignal }) => unknown;
+	}
+
+	type WithModelContext = { modelContext?: ModelContextLike };
+
+	function getModelContext(): ModelContextLike | undefined {
+		return (
+			(document as unknown as WithModelContext).modelContext ??
+			(navigator as unknown as WithModelContext).modelContext
+		);
+	}
+
+	class JorelWebMcpTools extends HTMLElement {
+		private controller: AbortController | null = null;
+
+		connectedCallback() {
+			const modelContext = getModelContext();
+			if (!modelContext) return;
+
+			this.controller = new AbortController();
+			const { signal } = this.controller;
+			const origin = location.origin;
+
+			const tools: WebMcpTool[] = [
+				{
+					name: "ask_notes",
+					description:
+						"Ask a question answered strictly from Jorel's published cybersecurity notes with cited source URLs.",
+					inputSchema: {
+						type: "object",
+						properties: {
+							question: {
+								type: "string",
+								minLength: 2,
+								maxLength: 300,
+								description: "Question to answer from the published notes.",
+							},
+						},
+						required: ["question"],
+					},
+					annotations: { readOnlyHint: true, untrustedContentHint: true },
+					async execute(input) {
+						const question =
+							typeof input.question === "string" ? input.question.trim() : "";
+						if (question.length < 2) {
+							throw new Error("Provide a question between 2 and 300 characters.");
+						}
+						const response = await fetch(`${origin}/api/ask`, {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ question }),
+						});
+						const body = await response.json().catch(() => null);
+						if (!response.ok && !body?.sources) {
+							throw new Error(`Ask failed (HTTP ${response.status}).`);
+						}
+						return body;
+					},
+				},
+				{
+					name: "get_full_context",
+					description:
+						"Fetch the complete published library (pages and all posts) as a single Markdown document matching /llms-full.txt.",
+					inputSchema: {
+						type: "object",
+						properties: {},
+					},
+					annotations: { readOnlyHint: true, untrustedContentHint: true },
+					async execute() {
+						const response = await fetch(`${origin}/llms-full.txt`);
+						if (!response.ok) {
+							throw new Error(`Failed to fetch /llms-full.txt (HTTP ${response.status}).`);
+						}
+						return await response.text();
+					},
+				},
+			];
+
+			for (const tool of tools) {
+				try {
+					Promise.resolve(modelContext.registerTool(tool, { signal })).catch(
+						(error) => {
+							console.warn(`[webmcp] Could not register ${tool.name}:`, error);
+						},
+					);
+				} catch (error) {
+					console.warn(`[webmcp] Could not register ${tool.name}:`, error);
+				}
+			}
+		}
+
+		disconnectedCallback() {
+			this.controller?.abort();
+			this.controller = null;
+		}
+	}
+
+	if (!customElements.get("jorel-webmcp-tools")) {
+		customElements.define("jorel-webmcp-tools", JorelWebMcpTools);
+	}
+</script>

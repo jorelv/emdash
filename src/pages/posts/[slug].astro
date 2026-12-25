@@ -15,6 +15,7 @@ import { formatDate } from "../../utils/locale";
 import { getReadingTime } from "../../utils/reading-time";
 import { resolveBlogSiteIdentity } from "../../utils/site-identity";
 import { formatPostMarkdown, markdownResponse } from "../../utils/markdown";
+import { GENERATED_OG_SLUGS } from "../../utils/og-manifest";
 import "../../styles/prose.css";
 
 const slug = decodeSlug(Astro.params.slug);
@@ -71,6 +72,9 @@ function getImageUrl(img: unknown): string | undefined {
 	return undefined;
 }
 const featuredImageUrl = getImageUrl(post.data.featured_image);
+const fallbackOgImage = GENERATED_OG_SLUGS.has(slug)
+	? `${Astro.url.origin}/og/${slug}.png`
+	: `${Astro.url.origin}/og/default.png`;
 const { siteTitle } = resolveBlogSiteIdentity(await getSiteSettings());
 
 // Generate SEO meta from content
@@ -78,7 +82,7 @@ const seo = getSeoMeta(post, {
 	siteTitle,
 	siteUrl: Astro.url.origin,
 	path: Astro.url.pathname.replace(/\/$/, ""),
-	defaultOgImage: featuredImageUrl,
+	defaultOgImage: featuredImageUrl ?? fallbackOgImage,
 });
 
 // Bylines are already hydrated by getEmDashEntry

@@ -24,7 +24,7 @@ const { siteTitle, siteTagline } = resolveBlogSiteIdentity(settings);
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 Astro.response.headers.append(
 	"Link",
-	`</llms.txt>; rel="alternate"; type="text/plain", </rss.xml>; rel="alternate"; type="application/rss+xml"`,
+	`</llms.txt>; rel="alternate"; type="text/plain", </rss.xml>; rel="alternate"; type="application/rss+xml", </feed.json>; rel="alternate"; type="application/feed+json"`,
 );
 
 // Trim the lookahead post used to detect overflow

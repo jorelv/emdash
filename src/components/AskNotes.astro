@@ -236,27 +236,110 @@ const starterQuestions = [
 		try {
 			const res = await fetch("/api/ask", {
 				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ question: trimmed }),
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "text/event-stream",
+				},
+				body: JSON.stringify({ question: trimmed, stream: true }),
 			});
 
-			const data = (await res.json().catch(() => null)) as AskResponse | null;
-			if (!res.ok) {
-				if (data && (data.notice || Array.isArray(data.sources))) {
-					renderResult(data);
-				} else {
-					renderError(
-						data?.error || "Unable to answer that question right now.",
-					);
+			const contentType = res.headers.get("content-type") ?? "";
+			if (!contentType.includes("text/event-stream") || !res.body) {
+				const data = (await res.json().catch(() => null)) as AskResponse | null;
+				if (!res.ok) {
+					if (data && (data.notice || Array.isArray(data.sources))) {
+						renderResult(data);
+					} else {
+						renderError(
+							data?.error || "Unable to answer that question right now.",
+						);
+					}
+					return;
 				}
+				if (!data) {
+					renderError("Unexpected response from Q&A endpoint.");
+					return;
+				}
+				renderResult(data);
 				return;
 			}
 
-			if (!data) {
-				renderError("Unexpected response from Q&A endpoint.");
-				return;
+			if (!output) return;
+			clearOutput();
+			output.hidden = false;
+
+			const metaEl = document.createElement("p");
+			metaEl.className = "ask-badge";
+			metaEl.textContent = "Searching published notes...";
+			output.appendChild(metaEl);
+
+			const answerEl = document.createElement("div");
+			answerEl.className = "ask-answer";
+			output.appendChild(answerEl);
+
+			let fullAnswer = "";
+			const renderStreamText = () => {
+				while (answerEl.firstChild) {
+					answerEl.removeChild(answerEl.firstChild);
+				}
+				if (fullAnswer) renderAnswerBody(answerEl, fullAnswer);
+			};
+
+			const reader = res.body.getReader();
+			const decoder = new TextDecoder();
+			let buffer = "";
+
+			const handleBlock = (rawBlock: string) => {
+				let eventName = "message";
+				let dataText = "";
+				for (const line of rawBlock.split(/\r?\n/)) {
+					if (line.startsWith("event:")) {
+						eventName = line.slice(6).trim();
+					} else if (line.startsWith("data:")) {
+						dataText += line.slice(5).trim();
+					}
+				}
+				if (!dataText) return;
+				let payload: Record<string, unknown>;
+				try {
+					payload = JSON.parse(dataText) as Record<string, unknown>;
+				} catch {
+					return;
+				}
+
+				if (eventName === "meta") {
+					if (payload.mode === "ai") {
+						metaEl.textContent = payload.cached
+							? "Grounded in published notes · Cached"
+							: "Grounded in published notes";
+					} else {
+						metaEl.textContent = "Direct library matches";
+					}
+				} else if (eventName === "delta" && typeof payload.text === "string") {
+					fullAnswer += payload.text;
+					renderStreamText();
+				} else if (eventName === "notice" && typeof payload.notice === "string") {
+					const noticeEl = document.createElement("p");
+					noticeEl.className = "ask-notice";
+					noticeEl.textContent = payload.notice;
+					output.appendChild(noticeEl);
+				} else if (eventName === "sources" && Array.isArray(payload.sources)) {
+					renderSources(output, payload.sources as AskSource[]);
+				}
+			};
+
+			while (true) {
+				const { value, done } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				const blocks = buffer.split(/\r?\n\r?\n/);
+				buffer = blocks.pop() ?? "";
+				for (const block of blocks) {
+					if (block.trim()) handleBlock(block);
+				}
 			}
-			renderResult(data);
+			buffer += decoder.decode();
+			if (buffer.trim()) handleBlock(buffer);
 		} catch {
 			renderError("Network error while querying notes. Please try again.");
 		} finally {

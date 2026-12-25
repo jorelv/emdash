@@ -9,6 +9,7 @@ import {
 import { createPublicPageContext } from "emdash/page";
 import LiveSearch from "emdash/ui/search";
 import WebMcpSearch from "emdash/ui/webmcp-search";
+import WebMcpTools from "../components/WebMcpTools.astro";
 import { AiSearch } from "@emdash-cms/plugin-ai-search/astro";
 import { Font } from "astro:assets";
 import { getSiteLocale } from "../utils/locale";
@@ -46,6 +47,7 @@ const {
 	author,
 	content,
 } = Astro.props;
+const resolvedImage = image ?? `${Astro.url.origin}/og/default.png`;
 const [settingsResult, menuResult] = await Promise.all([
 	getSiteSettingsWithCacheHint(),
 	getMenuWithCacheHint("primary"),
@@ -77,9 +79,9 @@ const pageCtx = createPublicPageContext({
 	pageTitle: pageTitle ?? title,
 	description,
 	canonical,
-	image,
+	image: resolvedImage,
 	content,
-	seo: { ogImage: image, robots },
+	seo: { ogImage: resolvedImage, robots },
 	articleMeta: { publishedTime, modifiedTime, author },
 	siteName: siteTitle,
 });
@@ -122,6 +124,12 @@ const year = new Date().getFullYear();
 			type="application/rss+xml"
 			title={`${siteTitle} RSS Feed`}
 			href="/rss.xml"
+		/>
+		<link
+			rel="alternate"
+			type="application/feed+json"
+			title={`${siteTitle} JSON Feed`}
+			href="/feed.json"
 		/>
 		<link
 			rel="alternate"
@@ -345,6 +353,9 @@ const year = new Date().getFullYear();
 								>
 								RSS feed
 							</a>
+						</li>
+						<li>
+							<a href="/feed.json">JSON Feed</a>
 						</li>
 					</ul>
 				</div>
@@ -1522,6 +1533,7 @@ const year = new Date().getFullYear();
 			});
 		</script>
 		<WebMcpSearch collections={["posts", "pages"]} />
+		<WebMcpTools />
 		<EmDashBodyEnd page={pageCtx} />
 	</body>
 </html>

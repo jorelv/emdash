@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { askNotes } from "../../utils/ask-notes";
+import { askNotes, askNotesStream } from "../../utils/ask-notes";
 
 export const prerender = false;
 
@@ -8,6 +8,7 @@ const MAX_BODY_BYTES = 2048;
 
 const askSchema = z.object({
 	question: z.string().trim().min(2).max(300),
+	stream: z.boolean().optional(),
 });
 
 function jsonResponse(
@@ -87,6 +88,29 @@ export const POST: APIRoute = async ({ request, url }) => {
 		request.headers.get("cf-connecting-ip") ??
 		request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
 		"anonymous";
+
+	const wantsStream =
+		parsed.data.stream === true ||
+		(request.headers.get("accept") ?? "").includes("text/event-stream");
+
+	if (wantsStream) {
+		const { stream, rateLimited, retryAfterSeconds } = await askNotesStream(
+			parsed.data.question,
+			{ origin: url.origin, clientKey },
+		);
+		const headers: Record<string, string> = {
+			"Content-Type": "text/event-stream; charset=utf-8",
+			"Cache-Control": "no-store",
+			"X-Content-Type-Options": "nosniff",
+		};
+		if (rateLimited && retryAfterSeconds) {
+			headers["Retry-After"] = String(retryAfterSeconds);
+		}
+		return new Response(stream, {
+			status: rateLimited ? 429 : 200,
+			headers,
+		});
+	}
 
 	const result = await askNotes(parsed.data.question, {
 		origin: url.origin,
