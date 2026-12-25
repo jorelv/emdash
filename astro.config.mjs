@@ -7,7 +7,6 @@ import { d1, r2 } from "@emdash-cms/cloudflare";
 // import and add `cloudflareEmail(...)` to `plugins` below:
 // import { cloudflareEmail } from "@emdash-cms/cloudflare/plugins";
 import { aiSearch } from "@emdash-cms/plugin-ai-search";
-import { formsPlugin } from "@emdash-cms/plugin-forms";
 import { defineConfig, fontProviders } from "astro/config";
 import emdash from "emdash/astro";
 import { Features } from "lightningcss";
@@ -51,10 +50,9 @@ export default defineConfig({
 			database: d1({ binding: "DB", session: "auto", coalesce: true }),
 			storage: r2({ binding: "MEDIA" }),
 			toolbar: "client",
-			coEditing: true,
-			admin: { hiddenNavItems: ["comments"] },
+			coEditing: false,
+			admin: { locales: ["en"], hiddenNavItems: ["comments"] },
 			plugins: [
-				formsPlugin(),
 				aiSearch(),
 				// cloudflareEmail({
 				// 	from: { email: "cms@yourdomain.com", name: "Jorel's Blog" },

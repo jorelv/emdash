@@ -33,8 +33,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
 	}
 
-	if (!pathname.startsWith("/_emdash/") && !headers.has("Content-Security-Policy")) {
-		headers.set("Content-Security-Policy", PUBLIC_CSP);
+	if (!pathname.startsWith("/_emdash/")) {
+		if (!headers.has("Content-Security-Policy")) {
+			headers.set("Content-Security-Policy", PUBLIC_CSP);
+		}
+		if (!headers.has("Content-Signal")) {
+			headers.set("Content-Signal", "search=no, ai-input=yes");
+		}
+		// Targeted search-engine exclusion without sending a blanket noindex to AI URL fetchers.
+		headers.append("X-Robots-Tag", "googlebot: noindex, nofollow, noarchive");
+		headers.append("X-Robots-Tag", "bingbot: noindex, nofollow, noarchive");
+		headers.append("X-Robots-Tag", "duckduckbot: noindex, nofollow, noarchive");
 	}
 
 	return new Response(response.body, {
