@@ -38,12 +38,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			headers.set("Content-Security-Policy", PUBLIC_CSP);
 		}
 		if (!headers.has("Content-Signal")) {
-			headers.set("Content-Signal", "search=no, ai-input=yes");
+			headers.set("Content-Signal", "search=yes, ai-input=yes, ai-train=yes");
 		}
-		// Targeted search-engine exclusion without sending a blanket noindex to AI URL fetchers.
-		headers.append("X-Robots-Tag", "googlebot: noindex, nofollow, noarchive");
-		headers.append("X-Robots-Tag", "bingbot: noindex, nofollow, noarchive");
-		headers.append("X-Robots-Tag", "duckduckbot: noindex, nofollow, noarchive");
 	}
 
 	return new Response(response.body, {

@@ -115,7 +115,7 @@ export function markdownResponse(
 			"Content-Type": "text/markdown; charset=utf-8",
 			"X-Content-Type-Options": "nosniff",
 			"x-markdown-tokens": String(estimateMarkdownTokens(body)),
-			"Content-Signal": "search=no, ai-input=yes",
+			"Content-Signal": "search=yes, ai-input=yes, ai-train=yes",
 			...extraHeaders,
 		},
 	});

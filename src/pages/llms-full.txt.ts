@@ -59,7 +59,7 @@ export const GET: APIRoute = async ({ cache, url }) => {
 				"Content-Type": "text/plain; charset=utf-8",
 				"X-Content-Type-Options": "nosniff",
 				"x-markdown-tokens": String(estimateMarkdownTokens(output)),
-				"Content-Signal": "search=no, ai-input=yes",
+				"Content-Signal": "search=yes, ai-input=yes, ai-train=yes",
 			},
 		});
 	} catch (error) {
